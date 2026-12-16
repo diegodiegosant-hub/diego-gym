@@ -14,7 +14,9 @@ npm install
 npm run dev
 ```
 
-## Variáveis de ambiente (Vercel)
+## Variáveis de ambiente (opcionais)
+
+O app já vem apontando para o projeto Supabase `diego-gym` (URL e chave publicável, que são públicas por natureza). Para usar outro projeto, defina:
 
 | Nome | Valor |
 | --- | --- |
