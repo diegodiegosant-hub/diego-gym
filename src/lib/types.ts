@@ -14,7 +14,17 @@ export interface Checkin {
   energy: number
 }
 
+export interface ExerciseTiming {
+  id: string
+  sets: number
+  actualS: number
+  plannedS: number
+  restActualS: number
+  restPlannedS: number
+}
+
 export interface SessionSummary {
+  exercises?: ExerciseTiming[]
   durationS: number
   volumeKg: number
   sets: number

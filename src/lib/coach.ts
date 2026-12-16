@@ -3,9 +3,9 @@
 // abaixo do piso, estagnação em 3 sessões, regressão = queda ≥5% em 2 sessões,
 // bloco de 7 semanas (2 leves, 4 de progressão, 1 de deload).
 import { ex, type Exercise, type Focus, type Group, type Region, FOCUS_LABEL, REGION_LABEL } from '../data/catalog'
-import { DEFAULT_PLAN, isLegacyPlan, plannedSetsByGroup, type PlanDay, type PlanItem } from '../data/plan'
+import { DEFAULT_PLAN, isLegacyPlan, plannedSetsByGroup, CYCLE_REST, CYCLE_TRAIN, type PlanDay, type PlanItem } from '../data/plan'
 import { rows, settings } from './store'
-import type { Pain, Session, SetLog } from './types'
+import type { ExerciseTiming, Pain, Session, SetLog } from './types'
 
 // ---------------- Datas ----------------
 
@@ -76,18 +76,68 @@ export function dayByCode(code: string): PlanDay | undefined {
   return activePlan().find((d) => d.code === code)
 }
 
-export function dayForWeekday(wd: number): PlanDay | undefined {
-  return activePlan().find((d) => d.weekdays.includes(wd))
+function rotation(): PlanDay[] {
+  return [...activePlan()].sort((a, b) => a.order - b.order)
 }
 
-/** Próximo treino a partir de hoje (inclusive). */
-export function nextTrainingDay(from = new Date()): { day: PlanDay; date: Date } {
-  for (let i = 0; i < 8; i++) {
-    const d = addDays(from, i)
-    const p = dayForWeekday(d.getDay())
-    if (p) return { day: p, date: d }
+/** Próximo treino da sequência depois de `code` (A → B → C → A …). */
+export function nextInRotation(code?: string): PlanDay {
+  const rot = rotation()
+  const i = rot.findIndex((d) => d.code === code)
+  return rot[(i + 1) % rot.length] ?? rot[0]
+}
+
+export interface CycleInfo {
+  /** treinos feitos no ciclo atual (0–5) */
+  done: number
+  total: number
+  /** está nos 2 dias de descanso depois de fechar 5 */
+  resting: boolean
+  restDay: number
+  /** primeiro dia em que volta a treinar */
+  resumeOn: Date
+  /** códigos dos treinos do ciclo: feitos + previstos */
+  slots: { code: string; done: boolean; date?: string }[]
+}
+
+/** Dias distintos com treino concluído, em ordem. */
+function trainingDays(): { date: string; code: string }[] {
+  const seen = new Map<string, string>()
+  for (const s of finishedSessions()) if (!seen.has(dateKey(s.started_at))) seen.set(dateKey(s.started_at), s.day_code)
+  return [...seen.entries()].map(([date, code]) => ({ date, code }))
+}
+
+export function cycleInfo(today = new Date()): CycleInfo {
+  const days = trainingDays()
+  const todayK = dateKey(today)
+  const n = days.length
+  let done = n % CYCLE_TRAIN
+  const lastFull = n > 0 && done === 0
+  const lastDate = days.at(-1)?.date
+  const resumeOn = lastDate ? addDays(parseDay(lastDate), CYCLE_REST + 1) : parseDay(todayK)
+  const resting = lastFull && !!lastDate && lastDate < todayK && parseDay(todayK) < resumeOn
+  if (lastFull && (lastDate === todayK || resting)) done = CYCLE_TRAIN
+  const cycleDays = done ? days.slice(-done) : []
+  const slots: CycleInfo['slots'] = cycleDays.map((d) => ({ code: d.code, done: true, date: d.date }))
+  let cursor = days.at(-1)?.code
+  while (slots.length < CYCLE_TRAIN) {
+    const nx = nextInRotation(cursor)
+    cursor = nx.code
+    slots.push({ code: nx.code, done: false })
   }
-  return { day: activePlan()[0], date: from }
+  const restDay = resting ? daysBetween(parseDay(lastDate!), parseDay(todayK)) : 0
+  return { done, total: CYCLE_TRAIN, resting, restDay, resumeOn, slots }
+}
+
+/** Próximo treino da sequência e quando fazer (respeitando os 2 dias de descanso após 5 treinos). */
+export function nextTrainingDay(from = new Date()): { day: PlanDay; date: Date; doneToday: boolean } {
+  const days = trainingDays()
+  const last = days.at(-1)
+  const day = nextInRotation(last?.code)
+  const doneToday = !!last && last.date === dateKey(from)
+  const c = cycleInfo(from)
+  if (c.done === CYCLE_TRAIN && last) return { day, date: c.resumeOn, doneToday }
+  return { day, date: doneToday ? addDays(parseDay(dateKey(from)), 1) : parseDay(dateKey(from)), doneToday }
 }
 
 // ---------------- Histórico ----------------
@@ -488,18 +538,17 @@ export function coachCards(today = new Date()): CoachCard[] {
   }
 
   // Constância
-  const thisWeek = sessions.filter((s) => new Date(s.started_at) >= weekStart(today))
-  // Treinos planejados até ontem nesta semana × feitos
-  const todayD = parseDay(dateKey(today))
-  const plannedSoFar: PlanDay[] = []
-  for (const d of plan)
-    for (const wd of d.weekdays) {
-      const date = addDays(weekStart(today), (wd + 6) % 7)
-      if (date < todayD && sessions.length > 0 && new Date(sessions[0].started_at) < date) plannedSoFar.push(d)
+  // Constância: dias parados fora do descanso do ciclo
+  const lastTrain = sessions.at(-1)
+  const cyc = cycleInfo(today)
+  if (lastTrain && !cyc.resting) {
+    const idle = daysBetween(parseDay(dateKey(lastTrain.started_at)), parseDay(dateKey(today))) - 1
+    const allowed = cyc.done === CYCLE_TRAIN || cyc.done === 0 ? CYCLE_REST : 0
+    if (idle > allowed) {
+      const n = nextTrainingDay(today).day
+      cards.push({ key: `falta-${dateKey(lastTrain.started_at)}`, type: 'Constância', tone: 'info', priority: 50, title: `${idle} dia${idle > 1 ? 's' : ''} sem treinar`, body: `A sequência não se perde: hoje é o ${n.short}. O ciclo fecha quando completar ${CYCLE_TRAIN} treinos.`, why: `Ciclo de ${CYCLE_TRAIN} treinos e ${CYCLE_REST} dias de descanso.`, action: { label: 'Treinar agora', id: 'train', payload: n.code } })
     }
-  const missed = plan.filter((d) => plannedSoFar.filter((x) => x.code === d.code).length > thisWeek.filter((s) => s.day_code === d.code).length)
-  if (missed.length && thisWeek.length < plannedSoFar.length)
-    cards.push({ key: `falta-${missed[0].code}-${wk}`, type: 'Constância', tone: 'info', priority: 50, title: `Faltou o treino ${missed[0].short} desta semana`, body: dayForWeekday(today.getDay()) ? `Siga o de hoje. Se der, encaixe o ${missed[0].short} no domingo.` : `Hoje é dia livre: dá para fazer o ${missed[0].short} agora.`, why: 'Treino planejado da semana sem registro.', action: dayForWeekday(today.getDay()) ? undefined : { label: 'Treinar agora', id: 'train', payload: missed[0].code } })
+  }
 
   // Corpo e dieta
   const wavg = weeklyWeightAverages()
@@ -525,6 +574,17 @@ export function coachCards(today = new Date()): CoachCard[] {
       cards.push({ key: `desc-${lastS.id}`, type: 'Tempo', tone: 'info', priority: 30, title: `Descansos ${Math.round(restDelta)} s acima do plano`, body: 'Comece a série quando o anel zerar.', why: 'Média do descanso real × planejado no último treino.' })
   }
 
+  // Ritmo por exercício (últimas sessões)
+  const lastEx = lastS?.summary?.exercises
+  if (lastS && lastEx?.length && daysBetween(new Date(lastS.started_at), today) <= 2) {
+    const ins = paceInsights(lastEx)
+    const tone: Tone = lastEx.some((t) => paceTag(t) !== 'ok') ? 'warn' : 'good'
+    cards.push({ key: `ritmo-${lastS.id}`, type: 'Ritmo', tone, priority: 58, title: tone === 'good' ? 'Último treino no ritmo' : 'Ritmo do último treino', body: ins.join(' '), why: 'Tempo real de cada exercício × previsto (séries, descanso e troca de aparelho).' })
+  }
+  const chronicSlow = exercisePaceHistory(3).filter((x) => x.n >= 3 && x.actualS - x.plannedS > 90).sort((a, b) => b.actualS - b.plannedS - (a.actualS - a.plannedS))
+  if (chronicSlow.length)
+    cards.push({ key: `lento-${chronicSlow[0].id}-${wk}`, type: 'Ritmo', tone: 'warn', priority: 33, title: `${ex(chronicSlow[0].id).name} sempre atrasa`, body: `Média de ${Math.round(chronicSlow[0].actualS / 60)} min contra ${Math.round(chronicSlow[0].plannedS / 60)} previstos. Considere trocar por um substituto com menos fila.`, why: 'Acima do previsto em 3 treinos seguidos.' })
+
   // Bloco
   if (block.phase === 'deload')
     cards.push({ key: `deload-${wk}`, type: 'Bloco', tone: 'info', priority: 75, title: 'Semana de deload', body: 'Metade das séries e −10% de carga. É aqui que o corpo consolida o ganho.', why: `Semana ${block.week} de ${block.weeks} do bloco.` })
@@ -533,4 +593,98 @@ export function coachCards(today = new Date()): CoachCard[] {
 
   const dismissed = settings().dismissed ?? {}
   return cards.filter((c) => !dismissed[c.key]).sort((a, b) => b.priority - a.priority)
+}
+
+
+// ---------------- Ritmo por exercício ----------------
+
+/** Tempo previsto de um exercício: ~40 s por série (ou o tempo da prancha), descanso entre séries e 60 s de troca. */
+export function plannedExerciseS(exerciseId: string, sets: number, restS: number, repMax = 0): number {
+  const e = ex(exerciseId)
+  const work = e.timed ? repMax + 15 : e.unilateral ? 70 : 40
+  return sets * work + Math.max(0, sets - 1) * restS + 60
+}
+
+/**
+ * Cronometra cada exercício: começa quando o anterior termina (ou no fim do aquecimento)
+ * e termina na última série registrada dele.
+ */
+export function exerciseTimings(session: Session, day: PlanDay | undefined, logs = setsOf(session.id)): ExerciseTiming[] {
+  const out: ExerciseTiming[] = []
+  let cursor = new Date(session.started_at).getTime() + (session.warmup_s ?? 0) * 1000
+  const blocks: { id: string; sets: SetLog[] }[] = []
+  for (const l of logs) {
+    const last = blocks.at(-1)
+    if (last && last.id === l.exercise_id) last.sets.push(l)
+    else blocks.push({ id: l.exercise_id, sets: [l] })
+  }
+  for (const b of blocks) {
+    const end = new Date(b.sets.at(-1)!.logged_at).getTime()
+    const idx = day?.items.findIndex((it) => it.exerciseId === b.id || ex(it.exerciseId).subs.includes(b.id)) ?? -1
+    const item = idx >= 0 ? day!.items[idx] : undefined
+    const rest = item?.restS ?? 75
+    const prevSame = out.find((o) => o.id === b.id)
+    const t: ExerciseTiming = {
+      id: b.id,
+      sets: b.sets.length,
+      actualS: Math.max(0, Math.round((end - cursor) / 1000)),
+      plannedS: plannedExerciseS(b.id, b.sets.length, rest, item?.repMax),
+      restActualS: b.sets.slice(1).reduce((a, x) => a + (x.rest_actual_s ?? 0), 0),
+      restPlannedS: Math.max(0, b.sets.length - 1) * rest,
+    }
+    if (prevSame) {
+      prevSame.sets += t.sets
+      prevSame.actualS += t.actualS
+      prevSame.plannedS += t.plannedS
+      prevSame.restActualS += t.restActualS
+      prevSame.restPlannedS += t.restPlannedS
+    } else out.push(t)
+    cursor = end
+  }
+  return out
+}
+
+export type PaceTag = 'demorou' | 'rapido' | 'ok'
+
+export function paceTag(t: ExerciseTiming): PaceTag {
+  const diff = t.actualS - t.plannedS
+  if (diff > Math.max(90, t.plannedS * 0.25)) return 'demorou'
+  if (t.actualS < t.plannedS * 0.7 && t.plannedS - t.actualS > 60) return 'rapido'
+  return 'ok'
+}
+
+export const PACE_LABEL: Record<PaceTag, string> = { demorou: 'Demorou', rapido: 'Rápido demais', ok: 'No ritmo' }
+
+/** Insights de ritmo de um treino, em frases curtas. */
+export function paceInsights(timings: ExerciseTiming[]): string[] {
+  const out: string[] = []
+  const slow = timings.filter((t) => paceTag(t) === 'demorou').sort((a, b) => b.actualS - b.plannedS - (a.actualS - a.plannedS))
+  const fast = timings.filter((t) => paceTag(t) === 'rapido')
+  const fmtM = (s: number) => `${Math.round(s / 60)} min`
+  const total = timings.reduce((a, t) => a + t.actualS - t.plannedS, 0)
+  if (slow.length)
+    out.push(`${ex(slow[0].id).name} levou ${fmtM(slow[0].actualS)} (previsto ${fmtM(slow[0].plannedS)}). ${slow[0].restActualS > slow[0].restPlannedS * 1.2 ? 'Os descansos passaram do timer.' : 'Aparelho ocupado? Use o botão Trocar.'}`)
+  const fastCompound = fast.find((t) => ex(t.id).kind === 'composto')
+  if (fastCompound)
+    out.push(`${ex(fastCompound.id).name} foi rápido demais: descanso curto em multiarticular derruba as reps das próximas séries. Espere o anel zerar.`)
+  else if (fast.length) out.push(`${ex(fast[0].id).name} foi bem mais rápido que o previsto. Confira se descansou o suficiente.`)
+  if (Math.abs(total) >= 300) out.push(total > 0 ? `No total, ${fmtM(total)} acima do previsto.` : `No total, ${fmtM(-total)} abaixo do previsto: dá para não apressar os descansos.`)
+  if (!out.length && timings.length) out.push('Ritmo dentro do previsto em todos os exercícios.')
+  return out
+}
+
+/** Média de tempo real × previsto por exercício nas últimas sessões. */
+export function exercisePaceHistory(limit = 6): { id: string; n: number; actualS: number; plannedS: number }[] {
+  const map = new Map<string, { n: number; a: number; p: number }>()
+  for (const s of finishedSessions().slice(-limit * 3)) {
+    for (const t of s.summary?.exercises ?? []) {
+      const m = map.get(t.id) ?? { n: 0, a: 0, p: 0 }
+      if (m.n >= limit) continue
+      m.n++
+      m.a += t.actualS
+      m.p += t.plannedS
+      map.set(t.id, m)
+    }
+  }
+  return [...map.entries()].map(([id, m]) => ({ id, n: m.n, actualS: m.a / m.n, plannedS: m.p / m.n }))
 }

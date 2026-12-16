@@ -1,17 +1,17 @@
 import { useState } from 'react'
 import type { Nav } from '../App'
 import { BLOCKED_NAMES, ex } from '../data/catalog'
-import { estimateMinutes, groupsOf, restFor, totalSets, WEEKDAY, WEEKDAY_LONG } from '../data/plan'
+import { CYCLE_REST, CYCLE_TRAIN, estimateMinutes, groupsOf, restFor, totalSets } from '../data/plan'
 import { Icon, Sheet } from '../components/ui'
-import { activePlan, activePlanVersion, dateKey, fmtKg, suggest } from '../lib/coach'
+import { activePlan, activePlanVersion, cycleInfo, dateKey, fmtKg, nextTrainingDay, suggest } from '../lib/coach'
 import { restorePlan, swapInPlan } from '../lib/planOps'
 import { rows, useStore } from '../lib/store'
 
 export default function PlanScreen({ nav }: { nav: Nav }) {
   useStore()
   const plan = activePlan()
-  const todayWd = new Date().getDay()
-  const [code, setCode] = useState(() => (plan.find((d) => d.weekdays.includes(todayWd)) ?? plan[0]).code)
+  const cyc = cycleInfo()
+  const [code, setCode] = useState(() => nextTrainingDay().day.code)
   const [swap, setSwap] = useState<{ index: number } | null>(null)
   const [versions, setVersions] = useState(false)
   const day = plan.find((d) => d.code === code) ?? plan[0]
@@ -22,28 +22,42 @@ export default function PlanScreen({ nav }: { nav: Nav }) {
       <div className="row between">
         <div>
           <div className="label">Plano · versão {activePlanVersion()}</div>
-          <div className="h1">ABC × 2</div>
+          <div className="h1">ABC em rotação</div>
+          <div className="small mut">{CYCLE_TRAIN} treinos seguidos e {CYCLE_REST} dias de descanso, em qualquer dia da semana.</div>
         </div>
         <button className="btn sm ghost" onClick={() => setVersions(true)}>Versões</button>
       </div>
 
       <div className="row" style={{ gap: 6 }}>
-        {[0, 1, 2, 3, 4, 5, 6].map((wd) => {
-          const d = plan.find((p) => p.weekdays.includes(wd))
-          const on = d?.code === code
+        {[...plan].sort((a, b) => a.order - b.order).map((d) => {
+          const on = d.code === code
           return (
-            <button key={wd} disabled={!d} onClick={() => d && setCode(d.code)} className="grow card" style={{ padding: '8px 0', textAlign: 'center', borderColor: on ? 'var(--accent)' : undefined, opacity: d ? 1 : 0.45, background: on ? 'rgba(198,244,50,.08)' : undefined }}>
-              <div className="xs mut">{WEEKDAY[wd]}</div>
-              <div className="small" style={{ fontWeight: 700, color: on ? 'var(--accent)' : undefined }}>{d ? d.short : '—'}</div>
+            <button key={d.code} onClick={() => setCode(d.code)} className="grow card" style={{ padding: '10px 0', textAlign: 'center', borderColor: on ? 'var(--accent)' : undefined, background: on ? 'rgba(198,244,50,.08)' : undefined }}>
+              <div className="h2" style={{ color: on ? 'var(--accent)' : undefined }}>{d.short}</div>
+              <div className="xs mut">{groupsOf(d).slice(0, 2).join(' · ')}</div>
             </button>
           )
         })}
       </div>
 
+      <div className="card col" style={{ gap: 8 }}>
+        <div className="label">Ciclo atual</div>
+        <div className="row" style={{ gap: 6 }}>
+          {cyc.slots.map((x, i) => (
+            <div key={i} className="grow center" style={{ padding: '6px 0', borderRadius: 10, background: x.done ? 'rgba(198,244,50,.14)' : 'var(--surface-2)', color: x.done ? 'var(--accent)' : undefined, fontWeight: 700 }}>
+              {x.done ? '✓ ' : ''}{x.code}
+            </div>
+          ))}
+          {Array.from({ length: CYCLE_REST }).map((_, i) => (
+            <div key={`r${i}`} className="grow center xs mut" style={{ padding: '8px 0', borderRadius: 10, border: '1px dashed var(--line-2)' }}>folga</div>
+          ))}
+        </div>
+      </div>
+
       <div className="card hero col" style={{ gap: 8 }}>
         <div className="row between">
           <div>
-            <div className="label">{day.weekdays.map((w) => WEEKDAY_LONG[w]).join(' e ')}</div>
+            <div className="label">Treino {day.short}</div>
             <div className="h2">{day.name}</div>
           </div>
           <button className="btn primary sm" onClick={() => nav.train(day.code)}><Icon name="play" size={14} /> Treinar</button>

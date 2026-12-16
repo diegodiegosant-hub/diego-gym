@@ -3,9 +3,9 @@ import type { Nav } from '../App'
 import { ex, GROUPS } from '../data/catalog'
 import { plannedSetsByGroup } from '../data/plan'
 import { Empty, Icon, Spark } from '../components/ui'
-import { activePlan, addDays, dateKey, exerciseHistory, exerciseStatus, finishedSessions, fmtKg, PRIORITIES, STATUS_LABEL, weekStart, weeklySets } from '../lib/coach'
+import { activePlan, addDays, setsOf, dateKey, exerciseHistory, exercisePaceHistory, exerciseStatus, finishedSessions, fmtKg, PRIORITIES, STATUS_LABEL, weekStart, weeklySets } from '../lib/coach'
 import { fmtClock } from '../lib/device'
-import { rows, useStore } from '../lib/store'
+import { remove, rows, useStore } from '../lib/store'
 import { STATUS_TONE } from './ExerciseDetail'
 
 type View = 'exercicios' | 'musculos' | 'periodo' | 'tempo'
@@ -22,7 +22,7 @@ export default function Progress({ nav }: { nav: Nav }) {
       <div className="seg">
         {(['exercicios', 'musculos', 'periodo', 'tempo'] as View[]).map((v) => (
           <button key={v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-            {{ exercicios: 'Exercícios', musculos: 'Músculos', periodo: 'Período', tempo: 'Tempo' }[v]}
+            {{ exercicios: 'Exercícios', musculos: 'Músculos', periodo: 'Histórico', tempo: 'Tempo' }[v]}
           </button>
         ))}
       </div>
@@ -161,6 +161,36 @@ function Period() {
           })}
         </div>
       </div>
+      <div className="card col">
+        <div className="label">Treinos do mês</div>
+        {cur.ss.length === 0 && <div className="small mut">Nenhum treino neste mês.</div>}
+        <div className="list">
+          {[...cur.ss].reverse().map((s) => {
+            const d = activePlan().find((p) => p.code === s.day_code)
+            return (
+              <div key={s.id} className="item small">
+                <span className="chip accent" style={{ padding: '2px 9px' }}>{d?.short ?? s.day_code}</span>
+                <div className="grow">
+                  <div>{new Date(s.started_at).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>
+                  <div className="xs mut num">{s.summary ? `${Math.round(s.summary.durationS / 60)} min · ${s.summary.sets} séries` : 'Marcado como feito (sem séries)'}</div>
+                </div>
+                <button
+                  className="icon-btn"
+                  style={{ width: 36, height: 36, color: 'var(--alert)' }}
+                  aria-label="Excluir treino"
+                  onClick={() => {
+                    if (!window.confirm(`Excluir o treino ${d?.short ?? s.day_code} de ${dateKey(s.started_at).split('-').reverse().join('/')} e as séries registradas nele?`)) return
+                    for (const l of setsOf(s.id)) remove('set_logs', l.id)
+                    remove('sessions', s.id)
+                  }}
+                >
+                  <Icon name="x" size={16} />
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      </div>
       <div className="card">
         <div className="label" style={{ marginBottom: 8 }}>Comparação com o mês anterior</div>
         <div className="list">
@@ -225,6 +255,25 @@ function Time() {
           {['Aquecimento', 'Séries', 'Descanso', 'Ocioso'].map((l, k) => <span key={l} className="row" style={{ gap: 4 }}><i style={{ width: 8, height: 8, borderRadius: 2, background: colors[k], display: 'inline-block', border: '1px solid var(--line-2)' }} />{l}</span>)}
         </div>
       </div>
+      {exercisePaceHistory().length > 0 && (
+        <div className="card col">
+          <div className="label">Tempo médio por exercício (últimos 6)</div>
+          <div className="list">
+            {exercisePaceHistory().sort((a, b) => b.actualS - b.plannedS - (a.actualS - a.plannedS)).map((x) => {
+              const d = x.actualS - x.plannedS
+              return (
+                <div key={x.id} className="item small">
+                  <span className="grow">{ex(x.id).name}</span>
+                  <span className="num">{fmtClock(x.actualS)}</span>
+                  <span className="num xs mut">/ {fmtClock(x.plannedS)}</span>
+                  <span className={`chip ${d > 90 ? 'warn' : d < -60 ? 'info' : 'good'}`} style={{ width: 64, justifyContent: 'center' }}>{d > 0 ? '+' : '−'}{fmtClock(Math.abs(d))}</span>
+                </div>
+              )
+            })}
+          </div>
+          <div className="xs mut">Laranja: demorando mais que o previsto. Azul: rápido demais (descanso curto).</div>
+        </div>
+      )}
       <div className="card list" style={{ padding: '0 16px' }}>
         {[...ss].reverse().map((s) => (
           <div key={s.id} className="item small">

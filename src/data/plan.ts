@@ -18,8 +18,8 @@ export interface PlanDay {
   code: string
   name: string
   short: string
-  /** dias da semana: 0 = domingo … 6 = sábado */
-  weekdays: number[]
+  /** posição na rotação contínua (A → B → C → A …) */
+  order: number
   items: PlanItem[]
 }
 
@@ -32,15 +32,19 @@ const I = (exerciseId: string, sets: number, repMin: number, repMax: number, res
   ...extra,
 })
 
-export const PLAN_NOTE = 'ABC×2 (16/12/2026)'
+export const PLAN_NOTE = 'ABC em rotação: 5 treinos + 2 de descanso (16/12/2026)'
 
-// Treino ABC×2 aprovado em 16/12/2026. Cargas = partida; "teste" = descobrir na 1ª sessão.
+/** Ciclo: 5 treinos (em qualquer dia) e depois 2 dias de descanso; a rotação A→B→C continua. */
+export const CYCLE_TRAIN = 5
+export const CYCLE_REST = 2
+
+// Treino ABC aprovado em 16/12/2026, em rotação contínua: 5 treinos e 2 dias de descanso. Cargas = partida; "teste" = descobrir na 1ª sessão.
 export const DEFAULT_PLAN: PlanDay[] = [
   {
     code: 'A',
     name: 'A · Costas, Bíceps e Abdômen',
     short: 'A',
-    weekdays: [1, 4],
+    order: 0,
     items: [
       I('puxador_aberto', 4, 8, 12, 120, { startKg: 35 }),
       I('remada_baixa_tri', 4, 8, 12, 120, { startKg: 45 }),
@@ -56,7 +60,7 @@ export const DEFAULT_PLAN: PlanDay[] = [
     code: 'B',
     name: 'B · Ombro e Perna',
     short: 'B',
-    weekdays: [2, 5],
+    order: 1,
     items: [
       I('elev_lat_halter', 4, 12, 15, 60, { startKg: 7 }),
       I('desenv_halter', 3, 8, 12, 90, { startKg: 8 }),
@@ -73,7 +77,7 @@ export const DEFAULT_PLAN: PlanDay[] = [
     code: 'C',
     name: 'C · Peito, Tríceps e Abdômen',
     short: 'C',
-    weekdays: [3, 6],
+    order: 2,
     items: [
       I('supino_incl_halter', 4, 6, 10, 150, { startKg: 0 }),
       I('supino_incl_art', 3, 8, 10, 120, { startKg: 10 }),
@@ -87,13 +91,13 @@ export const DEFAULT_PLAN: PlanDay[] = [
   },
 ]
 
-/** Plano salvo antes do ABC×2 (sem `weekdays`) precisa ser trocado. */
+/** Plano salvo antes da rotação (sem `order`) precisa ser trocado. */
 export function isLegacyPlan(days: PlanDay[]): boolean {
-  return days.some((d) => !Array.isArray(d.weekdays))
+  return days.some((d) => typeof d.order !== 'number')
 }
 
-export function sessionsPerWeek(plan: PlanDay[]): number {
-  return plan.reduce((s, d) => s + d.weekdays.length, 0)
+export function sessionsPerWeek(): number {
+  return CYCLE_TRAIN
 }
 
 export const WEEKDAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -136,9 +140,10 @@ export function plannedSetsByGroup(plan: PlanDay[]): Record<string, number> {
   for (const d of plan)
     for (const it of d.items) {
       const e = ex(it.exerciseId)
-      const n = it.sets * d.weekdays.length
+      const n = (it.sets * CYCLE_TRAIN) / plan.length
       out[e.group] = (out[e.group] ?? 0) + n
       if (e.focus) out[e.focus] = (out[e.focus] ?? 0) + n
     }
+  for (const k in out) out[k] = Math.round(out[k])
   return out
 }

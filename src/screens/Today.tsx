@@ -2,9 +2,9 @@ import { useState } from 'react'
 import type { Nav } from '../App'
 import { CoachList } from '../components/Coach'
 import { Icon, Ring, Sheet } from '../components/ui'
-import { activePlan, blockInfo, coachCards, dateKey, finishedSessions, nextTrainingDay, weekStart } from '../lib/coach'
+import { activePlan, addDays, blockInfo, coachCards, cycleInfo, dateKey, finishedSessions, nextTrainingDay } from '../lib/coach'
 import { fmtHM } from '../lib/device'
-import { estimateMinutes, groupsOf, sessionsPerWeek, totalSets, WEEKDAY_LONG } from '../data/plan'
+import { CYCLE_REST, estimateMinutes, groupsOf, totalSets, WEEKDAY_LONG } from '../data/plan'
 import { put, rows, useStore, uuid } from '../lib/store'
 import Settings from './Settings'
 
@@ -15,18 +15,19 @@ export default function Today({ nav, email }: { nav: Nav; email: string }) {
   const now = new Date()
   const h = now.getHours()
   const greet = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'
-  const plan = activePlan()
   const next = nextTrainingDay(now)
-  const isToday = dateKey(next.date) === dateKey(now)
+  const isToday = dateKey(next.date) === dateKey(now) || next.doneToday
+  const cyc = cycleInfo(now)
+  const plan = [...activePlan()].sort((a, b) => a.order - b.order)
+  const [pickCode, setPickCode] = useState<string | null>(null)
+  const pick = plan.find((d) => d.code === (pickCode ?? next.day.code)) ?? next.day
+  const [showLog, setShowLog] = useState(false)
   const todayKey = dateKey(now)
   const sessions = finishedSessions()
   const doneToday = sessions.find((s) => dateKey(s.started_at) === todayKey)
-  const ws = weekStart(now)
-  const weekDone = new Set(sessions.filter((s) => new Date(s.started_at) >= ws).map((s) => dateKey(s.started_at))).size
-  const perWeek = sessionsPerWeek(plan)
   const block = blockInfo(now)
   const cards = coachCards(now)
-  const est = estimateMinutes(next.day)
+  const est = estimateMinutes(pick)
   const finish = new Date(now.getTime() + est * 60000)
 
   const creatina = rows('habits').find((x) => x.date === todayKey && x.kind === 'creatina')
@@ -63,39 +64,61 @@ export default function Today({ nav, email }: { nav: Nav; email: string }) {
           {doneToday.summary?.next?.length ? <div className="small">{doneToday.summary.next.slice(0, 2).join(' · ')}</div> : null}
         </div>
       ) : (
-        <button className="card hero tap col" style={{ textAlign: 'left' }} onClick={() => nav.train(next.day.code)}>
+        <div className="card hero col">
           <div className="row between">
-            <span className="label">{isToday ? 'Treino de hoje' : `Próximo: ${WEEKDAY_LONG[next.date.getDay()]}`}</span>
+            <span className="label">{isToday ? 'Treino de hoje' : cyc.resting ? `Descanso ${cyc.restDay} de ${CYCLE_REST} · volta ${WEEKDAY_LONG[next.date.getDay()].toLowerCase()}` : `Próximo: ${WEEKDAY_LONG[next.date.getDay()]}`}</span>
             <span className="chip accent">{block.phase === 'deload' ? 'Deload' : block.phase === 'leve' ? 'Semana leve' : `Semana ${block.week}`}</span>
           </div>
-          <div className="h1">{next.day.name}</div>
+          <div className="row" style={{ gap: 6 }}>
+            {plan.map((d) => (
+              <button key={d.code} className={`chip ${d.code === pick.code ? 'accent' : ''}`} style={{ padding: '6px 14px', fontSize: 14 }} onClick={() => setPickCode(d.code)}>
+                {d.short}{d.code === next.day.code ? ' · na vez' : ''}
+              </button>
+            ))}
+          </div>
+          <div className="h1">{pick.name}</div>
           <div className="chips">
-            {groupsOf(next.day).map((g) => (
+            {groupsOf(pick).map((g) => (
               <span key={g} className="chip">{g}</span>
             ))}
           </div>
           <div className="row between" style={{ marginTop: 4 }}>
             <div className="small mut num">
-              {next.day.items.length} exercícios · {totalSets(next.day)} séries · ~{est} min
-              {isToday && <><br />Começando agora, término às {fmtHM(finish)}</>}
+              {pick.items.length} exercícios · {totalSets(pick)} séries · ~{est} min
+              <br />Começando agora, término às {fmtHM(finish)}
             </div>
-            <span className="btn primary">
+            <button className="btn primary" onClick={() => nav.train(pick.code)}>
               <Icon name="play" size={16} /> Começar
-            </span>
+            </button>
           </div>
-        </button>
+          <button className="xs mut" style={{ textAlign: 'left' }} onClick={() => setShowLog(true)}>
+            Já treinou sem o app? Marcar treino como feito
+          </button>
+        </div>
       )}
 
       <div className="card row gap16">
-        <Ring value={weekDone / perWeek} size={92} stroke={9} segments={perWeek}>
+        <Ring value={cyc.done / cyc.total} size={92} stroke={9} segments={cyc.total} color={cyc.resting ? 'var(--good)' : undefined}>
           <div>
-            <div className="h2 num">{weekDone}/{perWeek}</div>
-            <div className="xs mut">semana</div>
+            <div className="h2 num">{cyc.done}/{cyc.total}</div>
+            <div className="xs mut">ciclo</div>
           </div>
         </Ring>
         <div className="col grow" style={{ gap: 6 }}>
-          <div className="h3">{weekDone >= perWeek ? 'Semana completa' : `${perWeek - weekDone} treino${perWeek - weekDone > 1 ? 's' : ''} para fechar a semana`}</div>
-          <div className="small mut">Bloco: semana {block.week} de {block.weeks}. {block.label}.</div>
+          <div className="h3">
+            {cyc.resting
+              ? `Ciclo fechado. Descanso ${cyc.restDay} de ${CYCLE_REST}.`
+              : cyc.done >= cyc.total
+                ? 'Ciclo fechado. Agora 2 dias de descanso.'
+                : `${cyc.total - cyc.done} treino${cyc.total - cyc.done > 1 ? 's' : ''} para fechar o ciclo`}
+          </div>
+          <div className="row" style={{ gap: 4 }}>
+            {cyc.slots.map((x, i) => (
+              <span key={i} className={`chip ${x.done ? 'accent' : ''}`} style={{ padding: '2px 8px' }}>{x.code}</span>
+            ))}
+            <span className="chip" style={{ padding: '2px 8px', opacity: 0.6 }}>💤 {CYCLE_REST}</span>
+          </div>
+          <div className="xs mut">Bloco: semana {block.week} de {block.weeks}. {block.label}.</div>
         </div>
       </div>
 
@@ -158,9 +181,47 @@ export default function Today({ nav, email }: { nav: Nav; email: string }) {
       <Sheet open={showAll} onClose={() => setShowAll(false)} title="Coach">
         <CoachList cards={cards} nav={nav} />
       </Sheet>
+      <Sheet open={showLog} onClose={() => setShowLog(false)} title="Marcar treino feito">
+        <LogDone plan={plan} defaultCode={next.day.code} onDone={() => { setShowLog(false); setPickCode(null) }} />
+      </Sheet>
       <Sheet open={showSettings} onClose={() => setShowSettings(false)} title="Configurações">
         <Settings />
       </Sheet>
+    </div>
+  )
+}
+
+function LogDone({ plan, defaultCode, onDone }: { plan: { code: string; short: string; name: string }[]; defaultCode: string; onDone: () => void }) {
+  const [code, setCode] = useState(defaultCode)
+  const [date, setDate] = useState(dateKey())
+  return (
+    <div className="col">
+      <div className="small mut">Conta no ciclo e na rotação, sem séries registradas. A carga sugerida continua a do último treino feito no app.</div>
+      <span className="label">Qual treino</span>
+      <div className="col" style={{ gap: 6 }}>
+        {plan.map((d) => (
+          <button key={d.code} className="card tap" style={{ textAlign: 'left', borderColor: code === d.code ? 'var(--accent)' : undefined }} onClick={() => setCode(d.code)}>
+            <span className="h3" style={{ color: code === d.code ? 'var(--accent)' : undefined }}>{d.name}</span>
+          </button>
+        ))}
+      </div>
+      <div className="field">
+        <span className="label">Dia</span>
+        <input className="input" type="date" value={date} max={dateKey()} min={dateKey(addDays(new Date(), -14))} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <button
+        className="btn primary block"
+        onClick={() => {
+          const [y, m, d] = date.split('-').map(Number)
+          const at = new Date(y, m - 1, d, 5, 0, 0)
+          if (date === dateKey()) at.setTime(Math.min(Date.now(), at.getTime() + 3600000))
+          const iso = at.toISOString()
+          put('sessions', { id: uuid(), day_code: code, started_at: iso, ended_at: iso, checkin: null, summary: null, warmup_s: null })
+          onDone()
+        }}
+      >
+        Marcar como feito
+      </button>
     </div>
   )
 }

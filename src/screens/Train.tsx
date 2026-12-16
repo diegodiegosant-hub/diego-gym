@@ -8,6 +8,11 @@ import {
   dateKey,
   dayByCode,
   exerciseHistory,
+  exerciseTimings,
+  PACE_LABEL,
+  paceInsights,
+  paceTag,
+  plannedExerciseS,
   fmtKg,
   lastTimeText,
   painAdapt,
@@ -112,6 +117,15 @@ export default function Train({ dayCode, onClose, openExercise }: { dayCode: str
   const remainingS = Math.max(0, estMin * 60 - expected)
   const finishAt = new Date(now + remainingS * 1000)
   const cur = items[st.cur]
+  // Cronômetro do exercício atual: começa no fim do anterior (ou do aquecimento)
+  let exStart = session ? new Date(session.started_at).getTime() + (session.warmup_s ?? 0) * 1000 : now
+  if (cur) {
+    const firstOfCur = logs.find((l) => l.exercise_id === cur.exId)
+    const before = logs.filter((l) => l.exercise_id !== cur.exId && (!firstOfCur || l.logged_at < firstOfCur.logged_at))
+    if (before.length) exStart = new Date(before.at(-1)!.logged_at).getTime()
+  }
+  const exElapsed = Math.max(0, (now - exStart) / 1000)
+  const exPlanned = cur ? plannedExerciseS(cur.exId, cur.sets, cur.rest, cur.item.repMax) : 0
 
   function nextIndex(from: number): number {
     for (let k = 1; k <= items.length; k++) {
@@ -212,7 +226,8 @@ export default function Train({ dayCode, onClose, openExercise }: { dayCode: str
       if (s.kind === 'reps') next.push(`${x.e.name}: +1 rep por série`)
       if (s.kind === 'down') next.push(`${x.e.name}: baixa para ${fmtKg(s.weight)} kg`)
     }
-    put('sessions', { ...session, ended_at: nowIso(), summary: { ...summary, next } })
+    const exercises = exerciseTimings({ ...session, warmup_s: session.warmup_s }, day, sets)
+    put('sessions', { ...session, ended_at: nowIso(), summary: { ...summary, next, exercises } })
     beep(3, 1046)
     save({ phase: 'summary' })
   }
@@ -316,6 +331,8 @@ export default function Train({ dayCode, onClose, openExercise }: { dayCode: str
               else save({ cur: n })
             }}
             onInfo={() => openExercise(cur.exId)}
+            exElapsed={exElapsed}
+            exPlanned={exPlanned}
             onFinish={finish}
             isLast={nextIndex(st.cur) === -1 || (nextIndex(st.cur) === st.cur && cur.done.length + 1 >= cur.sets)}
           />
@@ -561,7 +578,7 @@ interface XItem {
   item: { repMin: number; repMax: number; note?: string; optional?: boolean }
 }
 
-function ExerciseView({ x, low, late, cutLabel, onCut, onLog, onSwap, onPain, onSkip, onInfo, onFinish, isLast }: { x: XItem; low?: boolean; late: boolean; cutLabel: string; onCut: () => void; onLog: (w: number, r: number, rir: number, ok: boolean) => void; onSwap: () => void; onPain: () => void; onSkip: () => void; onInfo: () => void; onFinish: () => void; isLast: boolean }) {
+function ExerciseView({ x, low, late, cutLabel, exElapsed, exPlanned, onCut, onLog, onSwap, onPain, onSkip, onInfo, onFinish, isLast }: { x: XItem; low?: boolean; late: boolean; cutLabel: string; exElapsed: number; exPlanned: number; onCut: () => void; onLog: (w: number, r: number, rir: number, ok: boolean) => void; onSwap: () => void; onPain: () => void; onSkip: () => void; onInfo: () => void; onFinish: () => void; isLast: boolean }) {
   const prevSet = x.done.at(-1)
   const [w, setW] = useState(prevSet?.weight_kg ?? x.sug.weight)
   const [reps, setReps] = useState(prevSet ? prevSet.reps : x.sug.repTarget)
@@ -584,7 +601,12 @@ function ExerciseView({ x, low, late, cutLabel, onCut, onLog, onSwap, onPain, on
       )}
       <div className="col" style={{ gap: 6 }}>
         <div className="row between">
-          <span className="chip">{x.e.group}</span>
+          <div className="row" style={{ gap: 6 }}>
+            <span className="chip">{x.e.group}</span>
+            <span className={`chip num ${exElapsed > exPlanned + 90 ? 'warn' : ''}`} title="Tempo neste exercício × previsto">
+              <Icon name="clock" size={12} /> {fmtClock(exElapsed)} / {fmtClock(exPlanned)}
+            </span>
+          </div>
           <div className="dots">
             {Array.from({ length: x.sets }).map((_, k) => (
               <i key={k} className={k < x.done.length ? 'done' : k === x.done.length ? 'cur' : ''} />
@@ -725,6 +747,31 @@ function SummaryView({ sessionId, onClose }: { sessionId: string; onClose: () =>
         <div className="card col">
           <div className="label">No próximo treino</div>
           {sum.next.map((n) => <div key={n} className="small row"><Icon name="bolt" size={14} /> {n}</div>)}
+        </div>
+      )}
+      {sum.exercises && sum.exercises.length > 0 && (
+        <div className="card col">
+          <div className="label">Ritmo por exercício</div>
+          {paceInsights(sum.exercises).map((t) => <div key={t} className="small row" style={{ alignItems: 'flex-start' }}><Icon name="info" size={14} /> {t}</div>)}
+          <div className="list">
+            {sum.exercises.map((t) => {
+              const tag = paceTag(t)
+              const max = Math.max(t.actualS, t.plannedS, 1)
+              return (
+                <div key={t.id} className="item col" style={{ alignItems: 'stretch', gap: 4 }}>
+                  <div className="row between small">
+                    <span className="grow">{ex(t.id).name}</span>
+                    <span className="num">{fmtClock(t.actualS)} <span className="mut xs">/ {fmtClock(t.plannedS)}</span></span>
+                    <span className={`chip ${tag === 'demorou' ? 'warn' : tag === 'rapido' ? 'info' : 'good'}`} style={{ padding: '1px 8px' }}>{PACE_LABEL[tag]}</span>
+                  </div>
+                  <div className="bar" style={{ height: 6 }}>
+                    <div className="band" style={{ left: 0, width: `${(t.plannedS / max) * 100}%`, borderLeft: 0 }} />
+                    <i style={{ width: `${(t.actualS / max) * 100}%`, background: tag === 'demorou' ? 'var(--warn)' : tag === 'rapido' ? 'var(--info)' : 'var(--good)' }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
         </div>
       )}
       {sum.restPlannedS > 0 && (

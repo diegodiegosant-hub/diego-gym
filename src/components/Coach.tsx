@@ -8,6 +8,7 @@ const ICON: Record<string, string> = {
   Recorde: 'trophy',
   Dor: 'pain',
   Tempo: 'clock',
+  Ritmo: 'clock',
   'Corpo e dieta': 'scale',
 }
 
