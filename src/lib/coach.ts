@@ -3,7 +3,7 @@
 // abaixo do piso, estagnação em 3 sessões, regressão = queda ≥5% em 2 sessões,
 // bloco de 7 semanas (2 leves, 4 de progressão, 1 de deload).
 import { ex, type Exercise, type Focus, type Group, type Region, FOCUS_LABEL, REGION_LABEL } from '../data/catalog'
-import { DEFAULT_PLAN, plannedSetsByGroup, type PlanDay, type PlanItem } from '../data/plan'
+import { DEFAULT_PLAN, isLegacyPlan, plannedSetsByGroup, type PlanDay, type PlanItem } from '../data/plan'
 import { rows, settings } from './store'
 import type { Pain, Session, SetLog } from './types'
 
@@ -64,7 +64,7 @@ export function activePlan(): PlanDay[] {
   const plans = rows('plans').filter((p) => p.active)
   if (!plans.length) return DEFAULT_PLAN
   plans.sort((a, b) => b.version - a.version)
-  return plans[0].days
+  return isLegacyPlan(plans[0].days) ? DEFAULT_PLAN : plans[0].days
 }
 
 export function activePlanVersion(): number {
@@ -77,7 +77,7 @@ export function dayByCode(code: string): PlanDay | undefined {
 }
 
 export function dayForWeekday(wd: number): PlanDay | undefined {
-  return activePlan().find((d) => d.weekday === wd)
+  return activePlan().find((d) => d.weekdays.includes(wd))
 }
 
 /** Próximo treino a partir de hoje (inclusive). */
@@ -263,12 +263,13 @@ export function suggest(exerciseId: string, item: PlanItem, opts: { sessionId?: 
   let s: Suggestion
 
   if (!last) {
+    const start = item.startKg ?? e.startKg
     s = {
-      weight: e.startKg,
+      weight: start,
       sets: item.sets,
       repTarget: item.repMin,
       kind: 'start',
-      reason: e.startKg ? 'Carga de partida do seu plano antigo. Ajuste na 1ª série.' : 'Primeira vez: comece no início da faixa.',
+      reason: e.timed ? 'Primeira vez: comece no início da faixa.' : start ? 'Carga de partida combinada. Ajuste na 1ª série se precisar.' : 'Carga de teste: comece leve e ache um peso que deixe 1–2 reps sobrando.',
     }
   } else if (e.timed || e.bodyweight) {
     const best = Math.max(...last.sets.map((x) => x.reps))
@@ -488,12 +489,17 @@ export function coachCards(today = new Date()): CoachCard[] {
 
   // Constância
   const thisWeek = sessions.filter((s) => new Date(s.started_at) >= weekStart(today))
-  const missed = plan.filter((d) => {
-    const date = addDays(weekStart(today), (d.weekday + 6) % 7)
-    return date < parseDay(dateKey(today)) && sessions.length > 0 && new Date(sessions[0].started_at) < date && !thisWeek.some((s) => s.day_code === d.code)
-  })
-  if (missed.length && !dayForWeekday(today.getDay()))
-    cards.push({ key: `falta-${missed[0].code}-${wk}`, type: 'Constância', tone: 'info', priority: 50, title: `Faltou o ${missed[0].name}`, body: `Hoje é dia livre: dá para fazer o ${missed[0].name} agora.`, why: 'Treino planejado da semana sem registro.', action: { label: 'Treinar agora', id: 'train', payload: missed[0].code } })
+  // Treinos planejados até ontem nesta semana × feitos
+  const todayD = parseDay(dateKey(today))
+  const plannedSoFar: PlanDay[] = []
+  for (const d of plan)
+    for (const wd of d.weekdays) {
+      const date = addDays(weekStart(today), (wd + 6) % 7)
+      if (date < todayD && sessions.length > 0 && new Date(sessions[0].started_at) < date) plannedSoFar.push(d)
+    }
+  const missed = plan.filter((d) => plannedSoFar.filter((x) => x.code === d.code).length > thisWeek.filter((s) => s.day_code === d.code).length)
+  if (missed.length && thisWeek.length < plannedSoFar.length)
+    cards.push({ key: `falta-${missed[0].code}-${wk}`, type: 'Constância', tone: 'info', priority: 50, title: `Faltou o treino ${missed[0].short} desta semana`, body: dayForWeekday(today.getDay()) ? `Siga o de hoje. Se der, encaixe o ${missed[0].short} no domingo.` : `Hoje é dia livre: dá para fazer o ${missed[0].short} agora.`, why: 'Treino planejado da semana sem registro.', action: dayForWeekday(today.getDay()) ? undefined : { label: 'Treinar agora', id: 'train', payload: missed[0].code } })
 
   // Corpo e dieta
   const wavg = weeklyWeightAverages()

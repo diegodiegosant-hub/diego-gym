@@ -7,6 +7,10 @@ export interface PlanItem {
   repMax: number
   /** descanso em segundos; se vazio, usa a regra 150 s (1º do grupo) / 75 s */
   restS?: number
+  /** carga de partida combinada (sobrepõe a do catálogo); 0 = carga de teste */
+  startKg?: number
+  /** primeiro a sair se faltar tempo */
+  optional?: boolean
   note?: string
 }
 
@@ -14,84 +18,83 @@ export interface PlanDay {
   code: string
   name: string
   short: string
-  /** 0 = domingo … 6 = sábado */
-  weekday: number
+  /** dias da semana: 0 = domingo … 6 = sábado */
+  weekdays: number[]
   items: PlanItem[]
 }
 
-const I = (exerciseId: string, sets: number, repMin: number, repMax: number, note?: string): PlanItem => ({
+const I = (exerciseId: string, sets: number, repMin: number, repMax: number, restS: number, extra: Partial<PlanItem> = {}): PlanItem => ({
   exerciseId,
   sets,
   repMin,
   repMax,
-  note,
+  restS,
+  ...extra,
 })
 
-// Treino Superior/Inferior 4x, versão final de 08/12/2026.
+export const PLAN_NOTE = 'ABC×2 (16/12/2026)'
+
+// Treino ABC×2 aprovado em 16/12/2026. Cargas = partida; "teste" = descobrir na 1ª sessão.
 export const DEFAULT_PLAN: PlanDay[] = [
   {
-    code: 'SUP_A',
-    name: 'Superior A',
-    short: 'Sup A',
-    weekday: 1,
+    code: 'A',
+    name: 'A · Costas, Bíceps e Abdômen',
+    short: 'A',
+    weekdays: [1, 4],
     items: [
-      I('supino_incl_halter', 4, 6, 10),
-      I('supino_reto_art', 3, 8, 10),
-      I('puxador_aberto', 4, 8, 12),
-      I('remada_baixa_tri', 3, 8, 12),
-      I('elev_lat_halter', 3, 12, 15),
-      I('face_pull', 3, 15, 15),
-      I('rosca_scott', 3, 10, 12),
-      I('pulley_corda', 4, 10, 15),
+      I('puxador_aberto', 4, 8, 12, 120, { startKg: 35 }),
+      I('remada_baixa_tri', 4, 8, 12, 120, { startKg: 45 }),
+      I('remada_uni_halter', 3, 10, 12, 90, { startKg: 20 }),
+      I('puxador_supinado', 3, 8, 10, 90, { startKg: 30 }),
+      I('rosca_scott', 3, 10, 12, 60, { startKg: 20 }),
+      I('rosca_alternada', 3, 10, 12, 60, { startKg: 7 }),
+      I('rosca_martelo', 3, 10, 12, 60, { startKg: 6 }),
+      I('prancha', 3, 30, 45, 45, { note: 'segundos' }),
     ],
   },
   {
-    code: 'INF_A',
-    name: 'Inferior A',
-    short: 'Inf A',
-    weekday: 2,
+    code: 'B',
+    name: 'B · Ombro e Perna',
+    short: 'B',
+    weekdays: [2, 5],
     items: [
-      I('hack', 4, 6, 10),
-      I('leg_press', 3, 10, 12),
-      I('extensora', 3, 12, 15),
-      I('stiff_halter', 3, 8, 10),
-      I('mesa_flexora', 3, 10, 12),
-      I('pant_pe', 4, 10, 15),
-      I('prancha', 3, 30, 45, 'segundos'),
+      I('elev_lat_halter', 4, 12, 15, 60, { startKg: 7 }),
+      I('desenv_halter', 3, 8, 12, 90, { startKg: 8 }),
+      I('crucifixo_inverso', 3, 15, 15, 60, { startKg: 0, note: 'no peck deck, leve' }),
+      I('hack', 4, 6, 10, 150, { startKg: 20 }),
+      I('leg_press', 3, 10, 12, 120, { startKg: 40 }),
+      I('stiff_halter', 3, 8, 10, 120, { startKg: 0 }),
+      I('mesa_flexora', 3, 10, 12, 90, { startKg: 35 }),
+      I('extensora', 3, 12, 15, 60, { startKg: 40, optional: true }),
+      I('pant_pe', 4, 10, 15, 60),
     ],
   },
   {
-    code: 'SUP_B',
-    name: 'Superior B',
-    short: 'Sup B',
-    weekday: 4,
+    code: 'C',
+    name: 'C · Peito, Tríceps e Abdômen',
+    short: 'C',
+    weekdays: [3, 6],
     items: [
-      I('puxador_supinado', 4, 8, 10),
-      I('remada_uni_halter', 3, 10, 12),
-      I('supino_incl_art', 3, 8, 10),
-      I('peck_deck', 3, 12, 15),
-      I('desenv_halter', 3, 8, 12),
-      I('elev_lat_polia', 3, 12, 15),
-      I('crucifixo_inverso', 3, 15, 15),
-      I('rosca_martelo', 3, 10, 12),
-      I('testa_w', 4, 10, 12),
-    ],
-  },
-  {
-    code: 'INF_B',
-    name: 'Inferior B',
-    short: 'Inf B',
-    weekday: 5,
-    items: [
-      I('leg_press', 4, 8, 12),
-      I('bulgaro', 3, 8, 10, 'por perna'),
-      I('cadeira_flexora', 3, 10, 12),
-      I('elevacao_pelvica', 3, 10, 12),
-      I('pant_sentado', 4, 12, 15),
-      I('abd_polia', 3, 12, 12),
+      I('supino_incl_halter', 4, 6, 10, 150, { startKg: 0 }),
+      I('supino_incl_art', 3, 8, 10, 120, { startKg: 10 }),
+      I('supino_reto_art', 3, 8, 10, 120, { startKg: 23 }),
+      I('peck_deck', 3, 12, 15, 60, { startKg: 35 }),
+      I('triceps_frances_corda', 3, 10, 12, 60, { startKg: 0 }),
+      I('testa_w', 3, 10, 12, 60, { startKg: 10 }),
+      I('pulley_corda', 3, 10, 15, 60, { startKg: 10 }),
+      I('abd_polia', 3, 12, 12, 60),
     ],
   },
 ]
+
+/** Plano salvo antes do ABC×2 (sem `weekdays`) precisa ser trocado. */
+export function isLegacyPlan(days: PlanDay[]): boolean {
+  return days.some((d) => !Array.isArray(d.weekdays))
+}
+
+export function sessionsPerWeek(plan: PlanDay[]): number {
+  return plan.reduce((s, d) => s + d.weekdays.length, 0)
+}
 
 export const WEEKDAY = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 export const WEEKDAY_LONG = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
@@ -133,8 +136,9 @@ export function plannedSetsByGroup(plan: PlanDay[]): Record<string, number> {
   for (const d of plan)
     for (const it of d.items) {
       const e = ex(it.exerciseId)
-      out[e.group] = (out[e.group] ?? 0) + it.sets
-      if (e.focus) out[e.focus] = (out[e.focus] ?? 0) + it.sets
+      const n = it.sets * d.weekdays.length
+      out[e.group] = (out[e.group] ?? 0) + n
+      if (e.focus) out[e.focus] = (out[e.focus] ?? 0) + n
     }
   return out
 }

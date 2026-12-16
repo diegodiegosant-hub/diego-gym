@@ -1,6 +1,6 @@
 # Diego Gym
 
-Treinador de bolso para o treino Superior/Inferior 4x: abre no treino do dia, guia série por série, sugere a carga da próxima vez e mostra a evolução.
+Treinador de bolso para o treino ABC×2 (A costas/bíceps, B ombro/perna, C peito/tríceps; seg a sáb): abre no treino do dia, guia série por série, sugere a carga da próxima vez e mostra a evolução.
 
 - **App:** React + TypeScript + Vite, instalável no celular (PWA), funciona sem sinal na academia e sincroniza depois.
 - **Banco:** Supabase (login por e-mail e senha; cada usuário só vê os próprios dados via RLS). Esquema em `supabase/migrations`.
@@ -26,7 +26,7 @@ O app já vem apontando para o projeto Supabase `diego-gym` (URL e chave public�
 ## Onde está cada coisa
 
 - `src/data/catalog.ts`: exercícios, aparelhos, substitutos, regiões que cada um carrega e cargas iniciais.
-- `src/data/plan.ts`: o plano Superior A/B e Inferior A/B e as regras de descanso.
+- `src/data/plan.ts`: o plano ABC×2 com cargas de partida e descansos.
 - `src/lib/coach.ts`: e1RM (Brzycki), dupla progressão, deload, estagnação, regressão, volume por músculo, dores e cartões do Coach.
 - `src/lib/store.ts`: armazenamento local-first e sincronização com o Supabase.
 - `src/screens/`: Hoje, Modo academia (Treinar), Plano, Evolução, Corpo.

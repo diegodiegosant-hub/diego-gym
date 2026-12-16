@@ -34,6 +34,8 @@ export interface Exercise {
   increment: number
   /** carga por halter (true) ou total (false) */
   perDumbbell?: boolean
+  /** carga anotada por lado (anilhas em cada lado) */
+  perSide?: boolean
   unilateral?: boolean
   /** medido em segundos (prancha) */
   timed?: boolean
@@ -51,9 +53,9 @@ const E = (e: Exercise) => e
 export const EXERCISES: Record<string, Exercise> = Object.fromEntries(
   [
     // ---------- Peito ----------
-    E({ id: 'supino_incl_halter', name: 'Supino inclinado com halteres', group: 'Peito', focus: 'peito_superior', equipment: 'Banco inclinado 30° + halteres', kind: 'composto', increment: 2, perDumbbell: true, regions: ['ombro'], subs: ['supino_incl_art', 'supino_reto_halter'], startKg: 12, cue: 'Banco a 30°, escápulas presas, desça até alongar o peito.' }),
-    E({ id: 'supino_incl_art', name: 'Supino inclinado articulado', group: 'Peito', focus: 'peito_superior', equipment: 'Máquina articulada inclinada', kind: 'composto', increment: 2.5, regions: ['ombro'], subs: ['supino_incl_halter', 'supino_reto_art'], startKg: 10 }),
-    E({ id: 'supino_reto_art', name: 'Supino reto articulado', group: 'Peito', equipment: 'Máquina articulada reta', kind: 'composto', increment: 2.5, regions: ['ombro', 'cotovelo'], subs: ['supino_reto_halter', 'peck_deck'], startKg: 23 }),
+    E({ id: 'supino_incl_halter', name: 'Supino inclinado com halteres (30°)', group: 'Peito', focus: 'peito_superior', equipment: 'Banco inclinado 30° + halteres', kind: 'composto', increment: 2, perDumbbell: true, regions: ['ombro'], subs: ['supino_incl_art', 'supino_reto_halter'], startKg: 12, cue: 'Banco a 30°, escápulas presas, desça até alongar o peito.' }),
+    E({ id: 'supino_incl_art', perSide: true, name: 'Supino inclinado articulado', group: 'Peito', focus: 'peito_superior', equipment: 'Máquina articulada inclinada', kind: 'composto', increment: 2.5, regions: ['ombro'], subs: ['supino_incl_halter', 'supino_reto_art'], startKg: 10 }),
+    E({ id: 'supino_reto_art', perSide: true, name: 'Supino reto articulado', group: 'Peito', equipment: 'Máquina articulada reta', kind: 'composto', increment: 2.5, regions: ['ombro', 'cotovelo'], subs: ['supino_reto_halter', 'peck_deck'], startKg: 23 }),
     E({ id: 'supino_reto_halter', name: 'Supino reto com halteres', group: 'Peito', equipment: 'Banco reto + halteres', kind: 'composto', increment: 2, perDumbbell: true, regions: ['ombro'], subs: ['supino_reto_art'], startKg: 14 }),
     E({ id: 'peck_deck', name: 'Peck deck (voador)', group: 'Peito', equipment: 'Máquina voador', kind: 'isolado', increment: 5, regions: ['ombro'], subs: ['crucifixo_halter'], startKg: 35 }),
     E({ id: 'crucifixo_halter', name: 'Crucifixo com halteres', group: 'Peito', equipment: 'Banco reto + halteres', kind: 'isolado', increment: 2, perDumbbell: true, regions: ['ombro'], subs: ['peck_deck'], startKg: 8 }),
@@ -68,20 +70,21 @@ export const EXERCISES: Record<string, Exercise> = Object.fromEntries(
     E({ id: 'elev_lat_halter', name: 'Elevação lateral com halteres', group: 'Ombro', focus: 'ombro_lateral', equipment: 'Halteres', kind: 'isolado', increment: 1, perDumbbell: true, regions: ['ombro'], subs: ['elev_lat_polia'], startKg: 7, cue: 'Cotovelo levemente dobrado, suba até a linha do ombro.' }),
     E({ id: 'elev_lat_polia', name: 'Elevação lateral unilateral na polia', group: 'Ombro', focus: 'ombro_lateral', equipment: 'Polia baixa', kind: 'isolado', increment: 2.5, unilateral: true, regions: ['ombro'], subs: ['elev_lat_halter'], startKg: 5 }),
     E({ id: 'face_pull', name: 'Face pull', group: 'Ombro', equipment: 'Polia alta + corda', kind: 'isolado', increment: 2.5, regions: ['ombro'], subs: ['crucifixo_inverso'], startKg: 15 }),
-    E({ id: 'crucifixo_inverso', name: 'Crucifixo inverso', group: 'Ombro', equipment: 'Máquina voador invertido ou halteres', kind: 'isolado', increment: 2.5, regions: ['ombro'], subs: ['face_pull'], startKg: 20 }),
+    E({ id: 'crucifixo_inverso', name: 'Crucifixo inverso', group: 'Ombro', equipment: 'Peck deck invertido', kind: 'isolado', increment: 2.5, regions: ['ombro'], subs: ['face_pull'], startKg: 20 }),
     E({ id: 'desenv_halter', name: 'Desenvolvimento com halteres sentado', group: 'Ombro', equipment: 'Banco com encosto + halteres', kind: 'composto', increment: 2, perDumbbell: true, regions: ['ombro', 'cotovelo'], subs: ['desenv_maquina'], startKg: 10 }),
     E({ id: 'desenv_maquina', name: 'Desenvolvimento na máquina', group: 'Ombro', equipment: 'Máquina de desenvolvimento', kind: 'composto', increment: 5, regions: ['ombro'], subs: ['desenv_halter'], startKg: 20 }),
     // ---------- Bíceps ----------
-    E({ id: 'rosca_scott', name: 'Rosca Scott', group: 'Bíceps', equipment: 'Banco Scott + barra W', kind: 'isolado', increment: 2, regions: ['cotovelo'], subs: ['rosca_alternada', 'rosca_martelo'], startKg: 20 }),
+    E({ id: 'rosca_scott', name: 'Rosca Scott com barra W', group: 'Bíceps', equipment: 'Banco Scott + barra W', kind: 'isolado', increment: 2, regions: ['cotovelo'], subs: ['rosca_alternada', 'rosca_martelo'], startKg: 20 }),
     E({ id: 'rosca_martelo', name: 'Rosca martelo', group: 'Bíceps', equipment: 'Halteres', kind: 'isolado', increment: 2, perDumbbell: true, regions: ['cotovelo', 'punho'], subs: ['rosca_alternada', 'rosca_scott'], startKg: 8 }),
-    E({ id: 'rosca_alternada', name: 'Rosca alternada', group: 'Bíceps', equipment: 'Halteres', kind: 'isolado', increment: 2, perDumbbell: true, regions: ['cotovelo'], subs: ['rosca_scott'], startKg: 7 }),
+    E({ id: 'rosca_alternada', name: 'Rosca alternada', group: 'Bíceps', equipment: 'Halteres', kind: 'isolado', increment: 2, perDumbbell: true, regions: ['cotovelo'], subs: ['rosca_scott', 'rosca_martelo'], startKg: 7 }),
     // ---------- Tríceps ----------
-    E({ id: 'pulley_corda', name: 'Tríceps pulley com corda', group: 'Tríceps', equipment: 'Polia alta + corda', kind: 'isolado', increment: 2.5, regions: ['cotovelo'], subs: ['triceps_barra_polia', 'testa_w'], startKg: 10 }),
+    E({ id: 'pulley_corda', name: 'Tríceps corda na polia alta', group: 'Tríceps', equipment: 'Polia alta + corda', kind: 'isolado', increment: 2.5, regions: ['cotovelo'], subs: ['triceps_barra_polia', 'testa_w'], startKg: 10 }),
     E({ id: 'testa_w', name: 'Tríceps testa com barra W', group: 'Tríceps', equipment: 'Banco reto + barra W', kind: 'isolado', increment: 2, regions: ['cotovelo', 'ombro'], subs: ['pulley_corda', 'triceps_barra_polia'], startKg: 10 }),
+    E({ id: 'triceps_frances_corda', name: 'Tríceps francês na polia com corda', group: 'Tríceps', equipment: 'Polia baixa + corda, de costas para a polia', kind: 'isolado', increment: 2.5, regions: ['cotovelo', 'ombro'], subs: ['testa_w', 'pulley_corda'], startKg: 0, cue: 'Cotovelos apontando para frente, alongue bem atrás da cabeça.' }),
     E({ id: 'triceps_barra_polia', name: 'Tríceps pulley com barra', group: 'Tríceps', equipment: 'Polia alta + barra reta', kind: 'isolado', increment: 2.5, regions: ['cotovelo', 'punho'], subs: ['pulley_corda'], startKg: 15 }),
     // ---------- Quadríceps ----------
-    E({ id: 'hack', name: 'Agachamento hack', group: 'Quadríceps', equipment: 'Máquina hack', kind: 'composto', increment: 5, legCompound: true, regions: ['joelho', 'lombar'], subs: ['leg_press', 'agach_smith'], startKg: 20, cue: 'Pés no meio da plataforma, desça controlando 2–3 s.' }),
-    E({ id: 'leg_press', name: 'Leg press 45°', group: 'Quadríceps', equipment: 'Leg press 45°', kind: 'composto', increment: 10, legCompound: true, regions: ['joelho', 'quadril'], subs: ['hack'], startKg: 40 }),
+    E({ id: 'hack', perSide: true, name: 'Agachamento hack', group: 'Quadríceps', equipment: 'Máquina hack', kind: 'composto', increment: 2.5, legCompound: true, regions: ['joelho', 'lombar'], subs: ['leg_press', 'agach_smith'], startKg: 20, cue: 'Pés no meio da plataforma, desça controlando 2–3 s.' }),
+    E({ id: 'leg_press', perSide: true, name: 'Leg press 45°', group: 'Quadríceps', equipment: 'Leg press 45°', kind: 'composto', increment: 5, legCompound: true, regions: ['joelho', 'quadril'], subs: ['hack'], startKg: 40 }),
     E({ id: 'agach_smith', name: 'Agachamento no Smith', group: 'Quadríceps', equipment: 'Smith', kind: 'composto', increment: 5, legCompound: true, regions: ['joelho', 'lombar'], subs: ['leg_press'], startKg: 20 }),
     E({ id: 'extensora', name: 'Cadeira extensora', group: 'Quadríceps', equipment: 'Cadeira extensora', kind: 'isolado', increment: 5, regions: ['joelho'], subs: ['leg_press'], startKg: 40 }),
     E({ id: 'bulgaro', name: 'Agachamento búlgaro com halteres', group: 'Quadríceps', equipment: 'Banco + halteres', kind: 'composto', increment: 2, perDumbbell: true, unilateral: true, regions: ['joelho', 'quadril'], subs: ['leg_press'], startKg: 6 }),

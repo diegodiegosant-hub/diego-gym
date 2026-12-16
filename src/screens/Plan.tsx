@@ -11,7 +11,7 @@ export default function PlanScreen({ nav }: { nav: Nav }) {
   useStore()
   const plan = activePlan()
   const todayWd = new Date().getDay()
-  const [code, setCode] = useState(() => (plan.find((d) => d.weekday >= todayWd) ?? plan[0]).code)
+  const [code, setCode] = useState(() => (plan.find((d) => d.weekdays.includes(todayWd)) ?? plan[0]).code)
   const [swap, setSwap] = useState<{ index: number } | null>(null)
   const [versions, setVersions] = useState(false)
   const day = plan.find((d) => d.code === code) ?? plan[0]
@@ -22,14 +22,14 @@ export default function PlanScreen({ nav }: { nav: Nav }) {
       <div className="row between">
         <div>
           <div className="label">Plano · versão {activePlanVersion()}</div>
-          <div className="h1">Superior / Inferior 4x</div>
+          <div className="h1">ABC × 2</div>
         </div>
         <button className="btn sm ghost" onClick={() => setVersions(true)}>Versões</button>
       </div>
 
       <div className="row" style={{ gap: 6 }}>
         {[0, 1, 2, 3, 4, 5, 6].map((wd) => {
-          const d = plan.find((p) => p.weekday === wd)
+          const d = plan.find((p) => p.weekdays.includes(wd))
           const on = d?.code === code
           return (
             <button key={wd} disabled={!d} onClick={() => d && setCode(d.code)} className="grow card" style={{ padding: '8px 0', textAlign: 'center', borderColor: on ? 'var(--accent)' : undefined, opacity: d ? 1 : 0.45, background: on ? 'rgba(198,244,50,.08)' : undefined }}>
@@ -43,7 +43,7 @@ export default function PlanScreen({ nav }: { nav: Nav }) {
       <div className="card hero col" style={{ gap: 8 }}>
         <div className="row between">
           <div>
-            <div className="label">{WEEKDAY_LONG[day.weekday]}</div>
+            <div className="label">{day.weekdays.map((w) => WEEKDAY_LONG[w]).join(' e ')}</div>
             <div className="h2">{day.name}</div>
           </div>
           <button className="btn primary sm" onClick={() => nav.train(day.code)}><Icon name="play" size={14} /> Treinar</button>
@@ -65,8 +65,9 @@ export default function PlanScreen({ nav }: { nav: Nav }) {
                     <div className="xs mut">{e.equipment}</div>
                     <div className="small num" style={{ marginTop: 2 }}>
                       {it.sets}×{it.repMin}{it.repMax !== it.repMin ? `–${it.repMax}` : ''}{e.timed ? ' s' : ''}{it.note && !e.timed ? ` ${it.note}` : ''}
-                      <span className="mut"> · descanso {Math.round(restFor(day, i) / 60 * 10) / 10} min</span>
-                      {!e.timed && <span style={{ color: s.kind === 'up' ? 'var(--accent)' : undefined }}> · {fmtKg(s.weight)} kg</span>}
+                      <span className="mut"> · descanso {restFor(day, i) >= 120 ? `${String(Math.round(restFor(day, i) / 6) / 10).replace(".", ",")} min` : `${restFor(day, i)} s`}</span>
+                      {!e.timed && <span style={{ color: s.kind === 'up' ? 'var(--accent)' : undefined }}> · {s.weight ? `${fmtKg(s.weight)} kg${e.perSide ? '/lado' : ''}` : 'carga de teste'}</span>}
+                      {it.optional && <span className="chip warn" style={{ marginLeft: 6, padding: '1px 7px' }}>sai 1º se faltar tempo</span>}
                     </div>
                   </button>
                   <button className="icon-btn" onClick={() => setSwap({ index: i })} aria-label="Trocar exercício"><Icon name="swap" size={18} /></button>

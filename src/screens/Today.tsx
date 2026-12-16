@@ -4,7 +4,7 @@ import { CoachList } from '../components/Coach'
 import { Icon, Ring, Sheet } from '../components/ui'
 import { activePlan, blockInfo, coachCards, dateKey, finishedSessions, nextTrainingDay, weekStart } from '../lib/coach'
 import { fmtHM } from '../lib/device'
-import { estimateMinutes, groupsOf, totalSets, WEEKDAY_LONG } from '../data/plan'
+import { estimateMinutes, groupsOf, sessionsPerWeek, totalSets, WEEKDAY_LONG } from '../data/plan'
 import { put, rows, useStore, uuid } from '../lib/store'
 import Settings from './Settings'
 
@@ -22,7 +22,8 @@ export default function Today({ nav, email }: { nav: Nav; email: string }) {
   const sessions = finishedSessions()
   const doneToday = sessions.find((s) => dateKey(s.started_at) === todayKey)
   const ws = weekStart(now)
-  const weekDone = new Set(sessions.filter((s) => new Date(s.started_at) >= ws).map((s) => s.day_code)).size
+  const weekDone = new Set(sessions.filter((s) => new Date(s.started_at) >= ws).map((s) => dateKey(s.started_at))).size
+  const perWeek = sessionsPerWeek(plan)
   const block = blockInfo(now)
   const cards = coachCards(now)
   const est = estimateMinutes(next.day)
@@ -86,14 +87,14 @@ export default function Today({ nav, email }: { nav: Nav; email: string }) {
       )}
 
       <div className="card row gap16">
-        <Ring value={weekDone / plan.length} size={92} stroke={9} segments={plan.length}>
+        <Ring value={weekDone / perWeek} size={92} stroke={9} segments={perWeek}>
           <div>
-            <div className="h2 num">{weekDone}/{plan.length}</div>
+            <div className="h2 num">{weekDone}/{perWeek}</div>
             <div className="xs mut">semana</div>
           </div>
         </Ring>
         <div className="col grow" style={{ gap: 6 }}>
-          <div className="h3">{weekDone >= plan.length ? 'Semana completa' : `${plan.length - weekDone} treino${plan.length - weekDone > 1 ? 's' : ''} para fechar a semana`}</div>
+          <div className="h3">{weekDone >= perWeek ? 'Semana completa' : `${perWeek - weekDone} treino${perWeek - weekDone > 1 ? 's' : ''} para fechar a semana`}</div>
           <div className="small mut">Bloco: semana {block.week} de {block.weeks}. {block.label}.</div>
         </div>
       </div>

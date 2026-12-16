@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Session as AuthSession } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import { clearUser, getSyncStatus, loadUser, nowIso, pendingCount, put, rows, sync, useStore, uuid } from './lib/store'
-import { DEFAULT_PLAN } from './data/plan'
+import { DEFAULT_PLAN, isLegacyPlan, PLAN_NOTE } from './data/plan'
+import { savePlanVersion } from './lib/planOps'
 import { Icon } from './components/ui'
 import Auth from './screens/Auth'
 import Today from './screens/Today'
@@ -47,8 +48,11 @@ export default function App() {
     loadUser(auth.user.id)
     setReady(true)
     void sync().then(() => {
-      if (rows('plans').length === 0 && navigator.onLine) {
-        put('plans', { id: uuid(), version: 1, active: true, note: 'Superior/Inferior 4x (08/12/2026)', days: DEFAULT_PLAN, created_at: nowIso() })
+      const plans = rows('plans')
+      if (plans.length === 0 && navigator.onLine) {
+        put('plans', { id: uuid(), version: 1, active: true, note: PLAN_NOTE, days: DEFAULT_PLAN, created_at: nowIso() })
+      } else if (plans.length && plans.filter((p) => p.active).every((p) => isLegacyPlan(p.days))) {
+        savePlanVersion(DEFAULT_PLAN, PLAN_NOTE)
       }
     })
   }, [auth?.user?.id]) // eslint-disable-line react-hooks/exhaustive-deps

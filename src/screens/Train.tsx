@@ -295,12 +295,18 @@ export default function Train({ dayCode, onClose, openExercise }: { dayCode: str
             low={st.lowCheckin}
             late={lateMin > 8}
             onCut={() => {
+              const optional = items.filter((x) => !x.removed && x.item.optional && x.done.length === 0 && x.i !== st.cur)
+              if (optional.length) {
+                save({ removed: [...st.removed, ...optional.map((x) => x.i)], notes: [...st.notes, ...optional.map((x) => `${x.e.name} saiu por tempo`)] })
+                return
+              }
               const o = { ...st.setsOverride }
               items.forEach((x) => {
                 if (!x.removed && x.e.kind === 'isolado' && x.i >= st.cur && x.sets > 2) o[x.i] = x.sets - 1
               })
               save({ setsOverride: o })
             }}
+            cutLabel={items.some((x) => !x.removed && x.item.optional && x.done.length === 0 && x.i !== st.cur) ? `Atrasado mais de 8 min. Tirar ${items.find((x) => x.item.optional)!.e.name.toLowerCase()} hoje?` : 'Atrasado mais de 8 min. Tirar a última série dos isolados que faltam?'}
             onLog={logSet}
             onSwap={() => setSheet('swap')}
             onPain={() => setSheet('pain')}
@@ -552,10 +558,10 @@ interface XItem {
   sug: Suggestion
   sets: number
   done: { weight_kg: number; reps: number; rir?: number | null; technique_ok: boolean }[]
-  item: { repMin: number; repMax: number; note?: string }
+  item: { repMin: number; repMax: number; note?: string; optional?: boolean }
 }
 
-function ExerciseView({ x, low, late, onCut, onLog, onSwap, onPain, onSkip, onInfo, onFinish, isLast }: { x: XItem; low?: boolean; late: boolean; onCut: () => void; onLog: (w: number, r: number, rir: number, ok: boolean) => void; onSwap: () => void; onPain: () => void; onSkip: () => void; onInfo: () => void; onFinish: () => void; isLast: boolean }) {
+function ExerciseView({ x, low, late, cutLabel, onCut, onLog, onSwap, onPain, onSkip, onInfo, onFinish, isLast }: { x: XItem; low?: boolean; late: boolean; cutLabel: string; onCut: () => void; onLog: (w: number, r: number, rir: number, ok: boolean) => void; onSwap: () => void; onPain: () => void; onSkip: () => void; onInfo: () => void; onFinish: () => void; isLast: boolean }) {
   const prevSet = x.done.at(-1)
   const [w, setW] = useState(prevSet?.weight_kg ?? x.sug.weight)
   const [reps, setReps] = useState(prevSet ? prevSet.reps : x.sug.repTarget)
@@ -572,7 +578,7 @@ function ExerciseView({ x, low, late, onCut, onLog, onSwap, onPain, onSkip, onIn
     <div className="col" style={{ flex: 1, gap: 14 }}>
       {late && (
         <div className="banner warn row between">
-          <span>Atrasado mais de 8 min. Tirar a última série dos isolados que faltam?</span>
+          <span>{cutLabel}</span>
           <button className="btn sm" onClick={onCut}>Ajustar</button>
         </div>
       )}
@@ -591,7 +597,7 @@ function ExerciseView({ x, low, late, onCut, onLog, onSwap, onPain, onSkip, onIn
 
       <div className="card elev col" style={{ gap: 6 }}>
         <div className="row between">
-          <span className="label">Série {Math.min(setNo, x.sets)} de {x.sets} · {x.item.repMin}{x.item.repMax !== x.item.repMin ? `–${x.item.repMax}` : ''} {timed ? 's' : 'reps'}{x.item.note && !timed ? ` ${x.item.note}` : ''}</span>
+          <span className="label">Série {Math.min(setNo, x.sets)} de {x.sets} · {x.item.repMin}{x.item.repMax !== x.item.repMin ? `–${x.item.repMax}` : ''} {timed ? 's' : 'reps'}{x.item.note && !timed ? ` · ${x.item.note}` : ''}</span>
           {tone && <span className={`chip ${tone}`}>{x.sug.kind === 'up' ? 'Subiu' : x.sug.kind === 'deload' ? 'Deload' : x.sug.kind === 'pain' ? 'Dor' : 'Baixou'}</span>}
         </div>
         <div className="small">{x.sug.reason}</div>
@@ -610,7 +616,7 @@ function ExerciseView({ x, low, late, onCut, onLog, onSwap, onPain, onSkip, onIn
               <button onClick={() => setW((v) => Math.max(0, roundTo(v - inc, inc)))} aria-label="Menos carga">−</button>
               <div className="v">
                 <b className="num">{fmtKg(w)}</b>
-                <span className="xs mut">kg{x.e.perDumbbell ? ' cada halter' : ''}</span>
+                <span className="xs mut">kg{x.e.perDumbbell ? ' cada halter' : x.e.perSide ? ' por lado' : ''}{!x.sug.weight && !x.done.length ? ' · carga de teste' : ''}</span>
               </div>
               <button onClick={() => setW((v) => roundTo(v + inc, inc))} aria-label="Mais carga">+</button>
             </div>
